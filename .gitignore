@@ -1,0 +1,9 @@
+# Local environment files and secrets
+.env
+.env.*
+.env.local
+
+# Dependencies and generated output
+node_modules/
+dist/
+.vercel/

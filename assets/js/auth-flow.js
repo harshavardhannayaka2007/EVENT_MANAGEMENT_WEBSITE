@@ -63,6 +63,18 @@ export function getSignupErrorMessage(error) {
   return `Supabase did not complete the signup request${suffix}${providerMessage ? `: ${providerMessage}` : '.'}`;
 }
 
+export function getConfirmationResendErrorMessage(error) {
+  const code = typeof error?.code === 'string' ? error.code : '';
+  const status = Number(error?.status) || 0;
+  if (code === 'over_email_send_rate_limit' || status === 429 || /email rate limit/i.test(String(error?.message || ''))) {
+    return 'Too many confirmation emails have been requested. Wait before trying again.';
+  }
+  if (/error sending confirmation email|smtp|email delivery/i.test(String(error?.message || ''))) {
+    return 'Supabase could not queue the confirmation email. The site administrator needs to check email delivery settings.';
+  }
+  return 'We could not request another confirmation email. Check the address and try again later. If it continues, contact the site administrator.';
+}
+
 export function getLoginErrorMessage(error) {
   const code = typeof error?.code === 'string' ? error.code : '';
   const message = String(error?.message || '').trim();

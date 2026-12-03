@@ -201,6 +201,21 @@ export async function register({
   return user;
 }
 
+export async function resendSignupConfirmation(email) {
+  const normalizedEmail = String(email || '').trim();
+  if (!normalizedEmail) throw new Error('Enter the email address used to create your account.');
+
+  const { error } = await supabase.auth.resend({
+    type: 'signup',
+    email: normalizedEmail,
+    options: {
+      emailRedirectTo: getSignupRedirectUrl(window.location.origin, { development: import.meta.env.DEV }),
+    },
+  });
+  if (error) throw error;
+  return { accepted: true, email: normalizedEmail };
+}
+
 export async function sendPasswordReset(email) {
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${window.location.origin}/#reset-password`,

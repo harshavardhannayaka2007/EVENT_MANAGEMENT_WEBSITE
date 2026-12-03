@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   classifySignupResponse,
   getConfirmationCallbackState,
+  getConfirmationResendErrorMessage,
   getLoginErrorMessage,
   getSignupErrorMessage,
   getSignupRedirectUrl,
@@ -79,6 +80,12 @@ test('signup errors explain duplicate, delivery and rate-limit outcomes', () => 
   assert.match(getSignupErrorMessage({ code: 'user_already_exists', status: 422 }), /log in or reset your password/i);
   assert.match(getSignupErrorMessage({ code: 'over_email_send_rate_limit', status: 429 }), /rate-limited/i);
   assert.match(getSignupErrorMessage({ message: 'Error sending confirmation email' }), /delivery error/i);
+});
+
+test('confirmation resend errors explain rate limits and provider delivery failures', () => {
+  assert.match(getConfirmationResendErrorMessage({ code: 'over_email_send_rate_limit', status: 429 }), /wait before trying again/i);
+  assert.match(getConfirmationResendErrorMessage({ message: 'Error sending confirmation email' }), /site administrator needs to check email delivery settings/i);
+  assert.match(getConfirmationResendErrorMessage({ message: 'network unavailable' }), /could not request another confirmation email/i);
 });
 
 test('login maps unconfirmed email responses to a confirmation instruction', () => {

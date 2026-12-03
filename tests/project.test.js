@@ -148,9 +148,18 @@ test('signup status distinguishes accepted requests from email delivery and rate
   assert.match(flow, /over_email_send_rate_limit/);
   assert.match(flow, /email_address_not_authorized/);
   assert.match(flow, /confirmation email delivery error/);
-  assert.match(app, /Supabase accepted the signup request/);
-  assert.match(app, /application cannot confirm inbox delivery/i);
+  assert.match(app, /Your signup is waiting for email confirmation/);
+  assert.match(app, /EventFlow cannot verify delivery to your inbox/i);
+  assert.match(app, /id="resend-signup-confirmation"/);
+  assert.match(app, /'#resend-confirmation': renderResendConfirmation/);
+  assert.match(app, /resend-confirmation-link/);
+  assert.match(app, /await resendSignupConfirmation\(email\)/);
   assert.doesNotMatch(app, /<strong>Confirmation email sent to/);
+});
+
+test('signup confirmation resend uses Supabase signup resend and EventFlow callback', async () => {
+  const auth = await readFile(path.join(root, 'assets', 'js', 'auth.js'), 'utf8');
+  assert.match(auth, /supabase\.auth\.resend\([\s\S]*?type: 'signup'[\s\S]*?emailRedirectTo: getSignupRedirectUrl\(/);
 });
 
 test('login separates general and admin panels while sharing Supabase authentication', async () => {

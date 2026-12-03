@@ -2,13 +2,14 @@
 import { createIcons, icons } from 'lucide';
 import { showToast } from './config.js';
 import { consumePendingSignupEmail, setPendingSignupEmail, setCachedUser } from './session.js';
-import { getConfirmationCallbackState, getLoginErrorMessage, getSignupErrorMessage, isAdminLoginRole } from './auth-flow.js';
+import { getConfirmationCallbackState, getLoginErrorMessage, getSignupErrorMessage, getConfirmationResendErrorMessage, isAdminLoginRole } from './auth-flow.js';
 import { buildEventParticipationComparison, chartAnimationOptions, loadTasksForEvents } from './dashboard-analytics.js';
 import {
   restoreSession,
   verifyAuthorizedUser,
   login,
   register,
+  resendSignupConfirmation,
   logout,
   sendPasswordReset,
   updatePassword,
@@ -273,6 +274,7 @@ const routes = {
   '#events': renderEventsDirectory,
   '#login': renderLogin,
   '#register': renderRegister,
+  '#resend-confirmation': renderResendConfirmation,
   '#forgot-password': renderForgotPassword,
   '#reset-password': renderResetPassword,
   '#dashboard': renderDashboard,
@@ -897,6 +899,7 @@ function renderLogin() {
         </form>
         <div class="ef-auth-links">
           <a href="#forgot-password">Forgot password?</a>
+          <a href="#resend-confirmation" id="resend-confirmation-link">Resend confirmation email</a>
           <a href="#register">Create an account</a>
         </div>
       </section>
@@ -933,6 +936,10 @@ function renderLogin() {
       mode.panel.hidden = !active;
     });
   }));
+
+  document.getElementById('resend-confirmation-link')?.addEventListener('click', () => {
+    setPendingSignupEmail(document.getElementById('login-email').value);
+  });
 
   const bindLoginForm = (formId, emailId, passwordId, buttonId, { adminOnly = false } = {}) => {
     document.getElementById(formId).addEventListener('submit', async (e) => {
@@ -1033,15 +1040,18 @@ function renderRegister() {
       if (res.pendingConfirmation) {
         setPendingSignupEmail(res.email);
         statusEl.innerHTML = `
-          <div class="ef-notice ef-notice-info" role="status">
-            <strong>Supabase accepted the signup request for ${esc(res.email)}.</strong>
-            The application cannot confirm inbox delivery. Check your inbox and spam folder. If no confirmation arrives, wait before retrying because Auth email limits may apply. After confirming, you can log in with this same address.
+          <div class="ef-notice ef-notice-info" role="status" aria-live="polite">
+            <strong>Your signup is waiting for email confirmation.</strong>
+            We requested a confirmation link for ${esc(res.email)}. Check your inbox and spam folder. EventFlow cannot verify delivery to your inbox. If it is missing, request another link below. After confirming, log in with this same address.
+            <button class="button ef-btn-sm" type="button" id="resend-signup-confirmation">Resend confirmation email</button>
           </div>
         `;
-        showToast('Signup accepted by Supabase; email delivery is not confirmed.', 'info', 6000);
         btn.dataset.requestAccepted = 'true';
         btn.disabled = true;
-        btn.textContent = 'Confirmation requested';
+        btn.textContent = 'Awaiting email confirmation';
+        document.getElementById('resend-signup-confirmation').addEventListener('click', async (resendEvent) => {
+          await requestSignupConfirmationResend(res.email, resendEvent.currentTarget, statusEl);
+        });
         return;
       }
       showToast('Account created and signed in!', 'success');
@@ -1063,6 +1073,59 @@ function renderRegister() {
     btn.textContent = 'Register';
     document.getElementById('reg-status').replaceChildren();
   });
+}
+
+async function requestSignupConfirmationResend(email, button, statusEl) {
+  button.disabled = true;
+  button.textContent = 'Requesting confirmation email...';
+  try {
+    await resendSignupConfirmation(email);
+    statusEl.innerHTML = `
+      <div class="ef-notice ef-notice-info" role="status" aria-live="polite">
+        <strong>Supabase accepted the resend request for ${esc(email)}.</strong>
+        Check your inbox and spam folder. EventFlow cannot verify inbox delivery. If no email arrives, stop retrying and contact the site administrator to check email delivery settings.
+      </div>
+    `;
+  } catch (err) {
+    const message = getConfirmationResendErrorMessage(err);
+    const notice = document.createElement('div');
+    notice.className = 'ef-notice ef-notice-error';
+    notice.setAttribute('role', 'alert');
+    notice.textContent = message;
+    statusEl.append(notice);
+    button.disabled = false;
+    button.textContent = 'Resend confirmation email';
+  }
+}
+
+function renderResendConfirmation() {
+  setNavForAuth(null);
+  const pendingEmail = consumePendingSignupEmail();
+  const main = document.getElementById('main-content');
+  main.innerHTML = `
+    <section class="card ef-auth-card">
+      <span class="ef-auth-kicker">Email confirmation</span>
+      <h1>Resend confirmation email</h1>
+      <p class="ef-muted">Enter the email address used to create your Member account. We will ask Supabase to send another confirmation link.</p>
+      <form id="resend-confirmation-form">
+        <label for="resend-confirmation-email">Email</label>
+        <input type="email" id="resend-confirmation-email" value="${esc(pendingEmail)}" required autocomplete="email" />
+        <button class="button ef-btn-full" type="submit" id="resend-confirmation-submit">Resend confirmation email</button>
+      </form>
+      <div id="resend-confirmation-status" aria-live="polite"></div>
+      <p class="ef-field-note">A successful request does not confirm delivery to your inbox. Check spam too. If no email arrives, contact the site administrator; repeated requests may be rate-limited.</p>
+      <div class="ef-auth-links"><a href="#login">Back to General Login</a></div>
+    </section>
+  `;
+  document.getElementById('resend-confirmation-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const email = document.getElementById('resend-confirmation-email').value.trim();
+    const button = document.getElementById('resend-confirmation-submit');
+    const status = document.getElementById('resend-confirmation-status');
+    setPendingSignupEmail(email);
+    await requestSignupConfirmationResend(email, button, status);
+  });
+  refreshIcons();
 }
 
 function renderForgotPassword() {
